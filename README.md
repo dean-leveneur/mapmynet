@@ -15,6 +15,12 @@
 
 ![Interface MapMyNet](assets/mapmynet-interface.png)
 
+## Démo
+
+Topologie chargée depuis un fichier CSV, calcul d'un itinéraire par Dijkstra (R2 vers R6, coût 277), puis coupure du lien R2-R1 et recalcul du chemin (nouvel itinéraire, coût 322).
+
+![Démo MapMyNet](assets/mapmynet-demo.gif)
+
 ## Lancement
 
 ```bash
