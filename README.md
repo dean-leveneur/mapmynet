@@ -1,4 +1,4 @@
-# MapMyNet — Simulateur de routage réseau interactif
+# MapMyNet : simulateur de routage réseau interactif
 
 > Projet étudiant (INSA Lyon, avril 2026) : visualiser un graphe de routeurs, comparer les algorithmes de parcours et de plus court chemin, et observer la reconvergence des routes quand une panne survient.
 
