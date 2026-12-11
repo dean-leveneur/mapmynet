@@ -11,7 +11,7 @@
 - **Comparaison d'algorithmes** : BFS, DFS, Dijkstra et A*, avec visualisation du chemin calculé.
 - **Simulation de pannes** : suppression d'un routeur ou d'une liaison, avec recalcul des chemins.
 - **Topologies fournies** : un réseau local et un réseau « monde » (`data/`).
-- **Tests** du modèle de graphe et des algorithmes (`test/tests.py`).
+- **Tests** du modèle de graphe et des algorithmes (`test/tests.py`, `tests/test_modele.py`).
 
 ![Interface MapMyNet](assets/mapmynet-interface.png)
 
@@ -29,6 +29,17 @@ python main.py
 
 Python 3 uniquement, aucune dépendance externe (Tkinter, bibliothèque standard).
 
+## Tests
+
+Tests unitaires pytest dans `tests/` : graphe (noeuds, liens, pannes), import CSV, algorithmes BFS/DFS/Dijkstra/A* sur des petits réseaux aux résultats connus, simulation de panne avec recalcul. L'interface Tkinter n'est pas testée, seulement la logique. L'ancien script `test/tests.py` reste en place.
+
+```bash
+pip install pytest
+python -m pytest
+```
+
+Les tests sont aussi lancés automatiquement à chaque push (GitHub Actions, `.github/workflows/ci.yml`).
+
 ## Structure
 
 ```
@@ -38,8 +49,10 @@ main.py            # Point d'entrée : lance l'interface Tkinter
 ├── gui/
 │   └── gui.py     # Interface graphique (édition du graphe, visualisation, simulation)
 ├── data/          # Topologies : noeuds/aretes (local) et noeuds/aretes « monde »
-└── test/
-    └── tests.py   # Tests du modèle de graphe et des algorithmes
+├── test/
+│   └── tests.py   # Tests du modèle de graphe et des algorithmes (script historique)
+└── tests/
+    └── test_modele.py  # Tests pytest du modèle de graphe et des algorithmes
 ```
 
 ## Stack
