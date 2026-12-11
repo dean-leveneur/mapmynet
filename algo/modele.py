@@ -11,8 +11,9 @@ Il contient 3 classes :
   - AlgorithmeParcours  : contient les 4 algorithmes (BFS, DFS, Dijkstra, A*)
 """
 
-import csv   # pour lire les fichiers .csv (noeuds.csv, aretes.csv)
-import math  # pour la fonction sqrt (racine carrée) utilisée dans A*
+import csv        # pour lire les fichiers .csv (noeuds.csv, aretes.csv)
+import math       # pour la fonction sqrt (racine carrée) utilisée dans A*
+import unicodedata  # pour comparer les en-têtes CSV sans tenir compte des accents
 
 
 # ==============================================================================
@@ -136,46 +137,140 @@ class Graphe:
             self.noeuds_attr[id_noeud]["actif"] = bool(etat)
 
 
+    @staticmethod
+    def _normaliser_entete(entete):
+        """Normalise un en-tête CSV pour comparer les formats acceptés.
+
+        La comparaison ignore la casse, les accents, les espaces et
+        un éventuel caractère BOM au début du fichier. Par exemple,
+        « Coord_X », « coord x » et « COORD_X » donnent « coord_x ».
+        """
+        texte = str(entete or "").strip().lstrip("\ufeff")
+        texte = unicodedata.normalize("NFKD", texte)
+        texte = texte.encode("ascii", "ignore").decode("ascii")
+        return texte.strip().lower().replace(" ", "_").replace("-", "_")
+
+    @classmethod
+    def _normaliser_ligne(cls, ligne, alias):
+        """Traduit les en-têtes d'une ligne CSV vers des noms canoniques.
+
+        alias associe chaque nom canonique aux en-têtes acceptés.
+        Les colonnes inconnues sont ignorées, ce qui permet par exemple
+        de garder une colonne descriptive supplémentaire dans le CSV.
+        """
+        correspondance = {}
+        for nom_canonique, entetes in alias.items():
+            for entete in entetes:
+                correspondance[cls._normaliser_entete(entete)] = nom_canonique
+
+        ligne_normalisee = {}
+        for entete, valeur in ligne.items():
+            nom_canonique = correspondance.get(cls._normaliser_entete(entete))
+            if nom_canonique is not None:
+                ligne_normalisee[nom_canonique] = (
+                    "" if valeur is None else str(valeur).strip()
+                )
+        return ligne_normalisee
+
+    @classmethod
+    def _convertir_etat(cls, valeur):
+        """Convertit l'état d'un noeud lu dans un CSV en booléen.
+
+        Valeurs actives acceptées : 1, True, true, actif, oui, yes, on.
+        Valeurs inactives acceptées : 0, False, false, panne, inactif,
+        non, no, off. Une cellule vide ou absente vaut actif.
+        """
+        texte = cls._normaliser_entete(valeur)
+        if texte in ("", "1", "true", "vrai", "actif", "active", "oui", "yes", "on"):
+            return True
+        if texte in ("0", "false", "faux", "panne", "inactif", "inactive", "non", "no", "off"):
+            return False
+        raise ValueError(f"État de noeud inconnu : {valeur!r}")
+
     def charger_donnees(self, fichier_noeuds, fichier_liens):
         """
         Lit deux fichiers CSV et remplit le graphe avec les donnees.
 
-        Format attendu pour noeuds.csv :
+        Deux formats de noeuds sont acceptés. Format documenté :
             id, nom, x, y, etat
             R1, Routeur 1, 100, 200, True
 
-        Format attendu pour aretes.csv :
+        Format des fichiers livrés dans data/ :
+            ID_Routeur, Nom_Routeur, Coord_X, Coord_Y, Etat
+            1, R1, 200, 150, actif
+
+        Le format « monde » est aussi accepté :
+            ID_Routeur, Ville, Pays, Latitude, Longitude, Etat
+
+        Deux formats de liens sont acceptés. Format documenté :
             source, destination, cout
             R1, R2, 5
+
+        Format des fichiers livrés dans data/ :
+            Depart, Arrivee, Cout
+            1, 2, 40
+
+        Les en-têtes sont comparés sans tenir compte de la casse ni
+        des accents. L'état accepte notamment 1, True, true et actif
+        pour un noeud actif, et 0, False, false et panne pour un
+        noeud en panne.
 
         Leve une exception FileNotFoundError si un fichier est introuvable,
         ou une exception ValueError si les donnees sont mal formatees.
         """
+        alias_noeuds = {
+            "id": ("id", "id_routeur", "identifiant"),
+            "nom": ("nom", "nom_routeur", "ville", "name"),
+            "x": ("x", "coord_x", "longitude", "lon"),
+            "y": ("y", "coord_y", "latitude", "lat"),
+            "etat": ("etat", "actif", "state", "status"),
+        }
+        alias_liens = {
+            "source": ("source", "depart", "from"),
+            "destination": ("destination", "arrivee", "to"),
+            "cout": ("cout", "cost", "poids"),
+        }
+
         # --- Lecture du fichier des noeuds ---
-        with open(fichier_noeuds, newline="", encoding="utf-8") as f:
+        with open(fichier_noeuds, newline="", encoding="utf-8-sig") as f:
             # csv.DictReader lit chaque ligne comme un dictionnaire
             # La première ligne du CSV sert de clés
-            for ligne in csv.DictReader(f):
-                # On convertit l'état en booléen
-                # (True si la cellule vaut "1", "True" ou "true")
-                etat = ligne["etat"].strip() in ("1", "True", "true")
+            for ligne_brute in csv.DictReader(f):
+                ligne = self._normaliser_ligne(ligne_brute, alias_noeuds)
+                if not any(ligne.values()):
+                    continue  # ligne vide dans le fichier
+                if not ligne.get("id") or not ligne.get("x") or not ligne.get("y"):
+                    raise ValueError(
+                        "Ligne de noeud incomplète : identifiant, x et y sont requis"
+                    )
 
                 # On ajoute le noeud dans le graphe
                 self.ajouter_noeud(
-                    ligne["id"].strip(),        # identifiant, ex. "R1"
-                    float(ligne["x"]),          # coordonnée x
-                    float(ligne["y"]),          # coordonnée y
-                    nom=ligne["nom"].strip(),   # nom affiché
-                    etat=etat                   # True ou False
+                    ligne["id"],                         # identifiant, ex. "R1" ou "1"
+                    float(ligne["x"]),                   # coordonnée x
+                    float(ligne["y"]),                   # coordonnée y
+                    nom=ligne.get("nom", ""),            # nom affiché
+                    etat=self._convertir_etat(ligne.get("etat", "")),
                 )
 
         # --- Lecture du fichier des liens ---
-        with open(fichier_liens, newline="", encoding="utf-8") as f:
-            for ligne in csv.DictReader(f):
+        with open(fichier_liens, newline="", encoding="utf-8-sig") as f:
+            for ligne_brute in csv.DictReader(f):
+                ligne = self._normaliser_ligne(ligne_brute, alias_liens)
+                if not any(ligne.values()):
+                    continue  # ligne vide dans le fichier
+                if (
+                    not ligne.get("source")
+                    or not ligne.get("destination")
+                    or not ligne.get("cout")
+                ):
+                    raise ValueError(
+                        "Ligne de lien incomplète : départ, arrivée et coût sont requis"
+                    )
                 self.ajouter_lien(
-                    ligne["source"].strip(),       # routeur de départ
-                    ligne["destination"].strip(),  # routeur d'arrivée
-                    float(ligne["cout"])           # coût du lien
+                    ligne["source"],        # routeur de départ
+                    ligne["destination"],   # routeur d'arrivée
+                    float(ligne["cout"]),   # coût du lien
                 )
 
 

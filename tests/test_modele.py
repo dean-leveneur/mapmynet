@@ -7,6 +7,7 @@ de 5 routeurs ci-dessous (le même que dans test/tests.py) :
 """
 
 import math
+from pathlib import Path
 
 import pytest
 
@@ -150,6 +151,85 @@ def test_charger_donnees_fichier_manquant(tmp_path):
     g = Graphe()
     with pytest.raises(FileNotFoundError):
         g.charger_donnees(str(tmp_path / "absent.csv"), str(tmp_path / "aretes.csv"))
+
+
+def test_charger_donnees_format_des_fichiers_livres(tmp_path):
+    """Le format d'origine de data/ doit aussi se charger."""
+    fichiers = _ecrire_csv(
+        tmp_path,
+        "ID_Routeur,Nom_Routeur,Coord_X,Coord_Y,Etat\n"
+        "1,R1,200,150,actif\n"
+        "2,R2,400,450,panne\n",
+        "Depart,Arrivee,Cout\n1,2,40\n",
+    )
+    g = Graphe()
+    g.charger_donnees(*fichiers)
+    assert g.get_noeuds() == ["1", "2"]
+    assert g.noeuds_attr["1"]["nom"] == "R1"
+    assert g.get_coordonnees("1") == (200.0, 150.0)
+    assert g.noeud_actif("1") is True
+    assert g.noeud_actif("2") is False
+    assert g.adjacence["1"]["2"] == 40.0
+    assert g.get_voisins("1") == {}  # le seul voisin est en panne
+
+
+@pytest.mark.parametrize(
+    "etat,actif",
+    [
+        ("1", True),
+        ("True", True),
+        ("true", True),
+        ("actif", True),
+        ("0", False),
+        ("False", False),
+        ("false", False),
+        ("panne", False),
+    ],
+)
+def test_charger_donnees_etats_acceptes(tmp_path, etat, actif):
+    fichiers = _ecrire_csv(
+        tmp_path,
+        f"id,nom,x,y,etat\nR1,Routeur 1,0,0,{etat}\n",
+        "source,destination,cout\n",
+    )
+    g = Graphe()
+    g.charger_donnees(*fichiers)
+    assert g.noeud_actif("R1") is actif
+
+
+def test_charger_donnees_fichiers_data_du_depot():
+    """Les topologies livrées dans data/ se chargent réellement."""
+    dossier_data = Path(__file__).resolve().parents[1] / "data"
+
+    g = Graphe()
+    g.charger_donnees(
+        str(dossier_data / "noeuds.csv"),
+        str(dossier_data / "aretes.csv"),
+    )
+    assert len(g.get_noeuds()) == 50
+    assert g.noeuds_attr["1"]["nom"] == "R1"
+    assert g.get_coordonnees("1") == (200.0, 150.0)
+    assert g.noeud_actif("1") is True
+    assert g.noeud_actif("5") is False  # R5 est en panne dans le fichier
+    assert g.adjacence["1"]["2"] == 40.0
+    assert sum(len(voisins) for voisins in g.adjacence.values()) == 2 * 49
+
+
+def test_charger_donnees_fichiers_monde_du_depot():
+    """La topologie « monde » livrée dans data/ se charge aussi."""
+    dossier_data = Path(__file__).resolve().parents[1] / "data"
+
+    g = Graphe()
+    g.charger_donnees(
+        str(dossier_data / "noeuds_monde.csv"),
+        str(dossier_data / "aretes_monde.csv"),
+    )
+    assert len(g.get_noeuds()) == 6
+    assert g.noeuds_attr["FR_PA"]["nom"] == "Paris"
+    # x vaut la longitude et y vaut la latitude dans ce format
+    assert g.get_coordonnees("FR_PA") == (2.35, 48.85)
+    assert g.noeud_actif("AU_SY") is False
+    assert g.adjacence["US_NY"]["FR_PA"] == 5800.0
 
 
 # --- Algorithmes : résultats attendus connus ----------------------------------
